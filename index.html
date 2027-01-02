@@ -89,7 +89,8 @@
   .pip{width:17px;height:17px;border-radius:5px;border:2px solid var(--card-border);background:transparent;transition:background .15s,border-color .15s}
   .pip.used-move{background:var(--move);border-color:var(--move)}
   .pip.used-destroy{background:var(--destroy);border-color:var(--destroy)}
-  .message{font-size:14.5px;font-weight:700;line-height:1.5;margin:8px 0 2px;min-height:1.5em}
+  .message{font-size:14.5px;font-weight:700;line-height:1.5;margin:8px 0 2px;min-height:3em}
+  @media (max-width:340px){.message{min-height:4.5em}}
   .message .warn{color:var(--destroy)}
   .mode-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
   .seg{display:inline-flex;border:1.5px solid var(--card-border);border-radius:999px;padding:2px;gap:2px;background:rgba(127,150,165,.10)}
@@ -352,7 +353,7 @@
   .cell.review-destroyed::after{content:"✕";position:absolute;inset:0;z-index:3;display:grid;place-items:center;color:var(--destroy);font-weight:900;font-size:clamp(15px,calc(var(--board)/19),30px);text-shadow:0 0 3px #fff,0 0 3px #fff;pointer-events:none}
   .cell.review-fallen .tile{opacity:.55;box-shadow:inset 0 0 0 3px #7c3aed,inset 0 -3px 0 rgba(0,0,0,.18)}
   .cell.review-fallen::before{content:"↓";position:absolute;inset:0;z-index:3;display:grid;place-items:center;color:#7c3aed;font-weight:900;font-size:clamp(14px,calc(var(--board)/21),26px);text-shadow:0 0 3px #fff;pointer-events:none}
-  .replay-desc{text-align:center;margin:0 0 8px;font-size:13.5px;color:var(--ink-soft);font-weight:700}
+  .replay-desc{text-align:center;margin:0 0 8px;font-size:13.5px;line-height:1.45;min-height:2.9em;color:var(--ink-soft);font-weight:700}
   .btn{
     appearance:none;border:none;cursor:pointer;border-radius:12px;min-height:48px;
     font-family:inherit;font-size:16px;font-weight:900;padding:10px 16px;
@@ -2064,44 +2065,44 @@
 
     var msg = "";
     if(mode==="online" && net.status!=="connected" && phase!=="over"){
-      msg = net.status==="waiting" ? "相手の参加を待っています。部屋コードを相手に送ってください。"
+      msg = net.status==="waiting" ? "相手の参加待ち。部屋コードを送ってください。"
         : net.status==="connecting" ? "接続しています…"
-        : net.status==="idle" ? "部屋コードを決めて部屋を作るか、相手の部屋コードで参加してください。"
-        : "接続が切れています。部屋を作り直すか、参加し直してください。";
+        : net.status==="idle" ? "部屋コードを決めて部屋を作るか、相手のコードで参加してください。"
+        : "接続が切れています。部屋を作り直すか参加し直してください。";
     } else if(cpuActing && phase!=="anim"){
       var actor = mode==="online" ? "相手" : "CPU";
       msg = cpuStage==="thinking" ? actor + (mode==="online" ? "の手を再生しています…" : "思考中…")
         : cpuStage==="moving" ? actor + "が移動しています…"
         : actor + "が破壊するマスを選んでいます…";
     } else if(mode==="online" && current!==net.mySide && phase!=="over" && phase!=="anim"){
-      msg = "相手の手番です。相手の手が届くと自動で再生されます。";
+      msg = "相手の手番です。手が届くと自動で再生されます。";
     } else if(phase==="move"){
       var canConfirm = steps>=1 && !isArm(curPos().r,curPos().c) && destructionExists(curPos(),steps,oppPos());
       if(steps===0){
         msg = "下の方向ボタンで、1〜3歩移動してください。";
       } else if(isArm(curPos().r,curPos().c)){
-        msg = '<span class="warn">' + coord(curPos()) + 'は中心に隣接するマスのため、ここでは停止できません。</span>' +
-          (moveMap.size>0 ? "通過してさらに移動するか、1歩戻ってください。" : "1歩戻ってください。");
+        msg = '<span class="warn">' + coord(curPos()) + 'は停止できないマスです。</span>' +
+          (moveMap.size>0 ? "通過するか、1歩戻ってください。" : "1歩戻ってください。");
       } else if(canConfirm){
-        msg = steps + "歩移動中。" + (steps<MAX_STEPS ? "あと" + (MAX_STEPS-steps) + "歩まで移動できます。" : "") +
-          "ここで止まるなら中央の「確定」を押してください。破壊は" + steps + "マスです。";
+        msg = steps + "歩移動中。" + (steps<MAX_STEPS ? "あと" + (MAX_STEPS-steps) + "歩まで移動可。" : "") +
+          "止まるなら「確定」（破壊" + steps + "マス）。";
       } else {
-        msg = '<span class="warn">この位置では' + steps + 'マス破壊できないため、ここでは止まれません。</span>' +
-          (moveMap.size>0 ? "さらに移動するか、1歩戻ってください。" : "1歩戻ってください。");
+        msg = '<span class="warn">ここでは' + steps + 'マス破壊できず止まれません。</span>' +
+          (moveMap.size>0 ? "さらに移動するか戻ってください。" : "1歩戻ってください。");
       }
     } else if(phase==="destroy"){
       var rest = selState.k - selState.count;
       if(selState.valid){
-        msg = "破壊する" + selState.k + "マスが決まりました。中央の「確定」で実行します。";
+        msg = "破壊" + selState.k + "マス決定。「確定」で実行します。";
         if(fallPreview.size>0){
-          msg += '確定すると<span class="warn">' + fallPreview.size + "マスが落下</span>します（紫の↓）。";
-          if(fallPreview.has(key(oppPos().r,oppPos().c))) msg += '<span class="warn">相手も落下します。</span>';
-          if(fallPreview.has(key(curPos().r,curPos().c))) msg += '<span class="warn">自分も落下します。</span>';
+          msg += '<span class="warn">' + fallPreview.size + "マス落下</span>（紫の↓）。";
+          if(fallPreview.has(key(oppPos().r,oppPos().c))) msg += '<span class="warn">相手も落下。</span>';
+          if(fallPreview.has(key(curPos().r,curPos().c))) msg += '<span class="warn">自分も落下。</span>';
         } else {
-          msg += "落下するマスはありません。";
+          msg += "落下なし。";
         }
       } else {
-        msg = "方向ボタンを押すと、その方向のマスが破壊選択されます。あと" + Math.max(rest,0) + "つ選んでください。オレンジの枠が候補です。";
+        msg = "方向ボタンで破壊するマスを選択。あと" + Math.max(rest,0) + "つ（オレンジ枠が候補）。";
       }
     } else if(phase==="anim"){
       msg = "破壊中…足場が崩れています。";
@@ -2217,10 +2218,14 @@
     var el = document.getElementById("controls");
     el.className = "card controls phase-" + phase;
     var html = "";
-    if((phase==="move" || phase==="destroy") && mode!=="online"){
-      html += '<div class="control-tools"><button type="button" class="restart-btn' +
-        (restartArmed ? " armed" : "") + '" data-act="restart">' +
-        (restartArmed ? "本当に最初から？" : "対局を最初から") + "</button></div>";
+    if(mode!=="online"){
+      if(phase==="move" || phase==="destroy"){
+        html += '<div class="control-tools"><button type="button" class="restart-btn' +
+          (restartArmed ? " armed" : "") + '" data-act="restart">' +
+          (restartArmed ? "本当に最初から？" : "対局を最初から") + "</button></div>";
+      } else {
+        html += '<div class="control-tools"><span class="restart-btn" style="visibility:hidden">対局を最初から</span></div>';
+      }
     }
 
     if(phase==="over"){
@@ -2234,9 +2239,8 @@
       var ri = reviewIndex===null ? snapshots.length-1 : reviewIndex;
       html += '<p class="replay-label">棋譜確認：' + (ri===0 ? "対局開始" : ri + "手目") +
         ' / 全' + (snapshots.length-1) + '手</p>';
-      if(snapshots[ri] && snapshots[ri].text && ri>0){
-        html += '<p class="replay-desc">' + escapeHtml(snapshots[ri].text) + '</p>';
-      }
+      html += '<p class="replay-desc">' +
+        (snapshots[ri] && snapshots[ri].text && ri>0 ? escapeHtml(snapshots[ri].text) : "") + '</p>';
       html += '<div class="replay-row">' +
         '<button type="button" class="btn ghost" data-act="review-first"' + (ri<=0?" disabled":"") + '>⏮ 最初</button>' +
         '<button type="button" class="btn ghost" data-act="review-prev"' + (ri<=0?" disabled":"") + '>◀ 前へ</button>' +
