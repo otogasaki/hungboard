@@ -348,6 +348,11 @@
   .replay-row .btn{flex:1;padding:8px 2px;font-size:14px}
   .replay-label{text-align:center;font-weight:700;margin:0 0 8px}
   .log li.current{background:rgba(59,130,246,.16);border-radius:8px;padding-left:6px}
+  .cell.review-destroyed .tile{opacity:.55;box-shadow:inset 0 0 0 3px var(--destroy),inset 0 -3px 0 rgba(0,0,0,.18)}
+  .cell.review-destroyed::after{content:"✕";position:absolute;inset:0;z-index:3;display:grid;place-items:center;color:var(--destroy);font-weight:900;font-size:clamp(15px,calc(var(--board)/19),30px);text-shadow:0 0 3px #fff,0 0 3px #fff;pointer-events:none}
+  .cell.review-fallen .tile{opacity:.55;box-shadow:inset 0 0 0 3px #7c3aed,inset 0 -3px 0 rgba(0,0,0,.18)}
+  .cell.review-fallen::before{content:"↓";position:absolute;inset:0;z-index:3;display:grid;place-items:center;color:#7c3aed;font-weight:900;font-size:clamp(14px,calc(var(--board)/21),26px);text-shadow:0 0 3px #fff;pointer-events:none}
+  .replay-desc{text-align:center;margin:0 0 8px;font-size:13.5px;color:var(--ink-soft);font-weight:700}
   .btn{
     appearance:none;border:none;cursor:pointer;border-radius:12px;min-height:48px;
     font-family:inherit;font-size:16px;font-weight:900;padding:10px 16px;
@@ -610,11 +615,16 @@
     scheduleCpu();
   }
 
-  function makeSnapshot(text, mover){
+  function makeSnapshot(text, mover, detail){
     return {
       alive: alive.map(function(row){ return row.slice(); }),
       pos: pos.map(function(p){ return {r:p.r,c:p.c}; }),
-      text: text, mover: mover
+      text: text, mover: mover,
+      detail: detail ? {
+        path: detail.path.map(function(p){ return {r:p.r,c:p.c}; }),
+        destroyed: detail.destroyed.map(function(p){ return {r:p.r,c:p.c}; }),
+        fallen: detail.fallen.map(function(p){ return {r:p.r,c:p.c}; })
+      } : null
     };
   }
   function viewSnapshot(){
@@ -1604,6 +1614,7 @@
     });
     var steps = stepsUsed();
     var endPos = {r:curPos().r,c:curPos().c};
+    var movePath = path.map(function(p){ return {r:p.r,c:p.c}; });
     /* online: send the confirmed move; the peer re-validates it locally */
     if(mode==="online" && !fromRemote && mover===net.mySide){
       netSend({
@@ -1632,6 +1643,9 @@
         var selfFell = fallingSet.has(key(pos[mover].r,pos[mover].c));
         var oppFell = fallingSet.has(key(pos[opp].r,pos[opp].c));
         var fallCount = fallingSet.size;
+        var fallenCells = Array.from(fallingSet).map(function(kk){
+          var p=kk.split(","); return {r:+p[0],c:+p[1]};
+        });
         fallingSet.forEach(function(kk){
           var p=kk.split(","); alive[+p[0]][+p[1]] = false;
         });
@@ -1643,7 +1657,9 @@
             destroyedCells.map(coord).join(" ") + " を破壊" +
             (fallCount>0 ? "、" + fallCount + "マス落下" : "")
         });
-        snapshots.push(makeSnapshot(logEntries[0].text, mover));
+        snapshots.push(makeSnapshot(logEntries[0].text, mover, {
+          path: movePath, destroyed: destroyedCells, fallen: fallenCells
+        }));
 
         if(oppFell){
           endGame(mover, selfFell
@@ -1767,12 +1783,19 @@
     }
     var pathIndex = new Map();
     path.forEach(function(p,i){ pathIndex.set(key(p.r,p.c),i); });
+    var reviewPath = new Map(), reviewDestroyed = new Set(), reviewFallen = new Set();
+    if(view && view.detail){
+      view.detail.path.forEach(function(p,i){ reviewPath.set(key(p.r,p.c),i); });
+      view.detail.destroyed.forEach(function(p){ reviewDestroyed.add(key(p.r,p.c)); });
+      view.detail.fallen.forEach(function(p){ reviewFallen.add(key(p.r,p.c)); });
+    }
 
     for(var r=0;r<N;r++) for(var c=0;c<N;c++){
       var el = cellEls[r][c], kk = key(r,c);
       var cls = ["cell"];
       var label = coord({r:r,c:c});
-      if(!viewAlive[r][c] && !destroyingSet.has(kk) && !fallingSet.has(kk)){
+      if(!viewAlive[r][c] && !destroyingSet.has(kk) && !fallingSet.has(kk) &&
+         !reviewDestroyed.has(kk) && !reviewFallen.has(kk)){
         cls.push("empty"); label += " 空きマス";
       } else if(isCross(r,c)){
         cls.push("cross");
@@ -1802,12 +1825,20 @@
       if(fallPreview.has(kk)){ cls.push("fall-preview"); label += " 落下予定"; }
       if(destroyingSet.has(kk)) cls.push("destroying");
       if(fallingSet.has(kk)) cls.push("falling");
+      if(reviewPath.has(kk)){
+        if(reviewPath.get(kk)===0) cls.push("path-start");
+        else cls.push("path");
+        label += " 移動経路" + reviewPath.get(kk) + "歩目";
+      }
+      if(reviewDestroyed.has(kk)){ cls.push("review-destroyed"); label += " この手で破壊"; }
+      if(reviewFallen.has(kk)){ cls.push("review-fallen"); label += " この手で落下"; }
 
       var inner = '<span class="tile"></span>';
       if(r===CENTER && c===CENTER) inner += '<span class="knot"></span>';
       if(phase==="destroy" && cursor.r===r && cursor.c===c) inner += '<span class="cursor-frame"></span>';
       for(var pi=0;pi<2;pi++){
-        if(viewPos[pi].r===r && viewPos[pi].c===c && (viewAlive[r][c] || fallingSet.has(kk))){
+        if(viewPos[pi].r===r && viewPos[pi].c===c &&
+           (viewAlive[r][c] || fallingSet.has(kk) || reviewFallen.has(kk))){
           if(pi===current && phase!=="over") inner += '<span class="pawn-ring p'+(pi+1)+'"></span>';
           inner += '<span class="pawn p'+(pi+1)+(pi===current && (phase==="move"||phase==="destroy") ? " current":"")+'">'+(pi+1)+'</span>';
           label += " " + playerName(pi);
@@ -1815,6 +1846,9 @@
       }
       if((phase==="move"||phase==="destroy") && pathIndex.has(kk) && pathIndex.get(kk)>0){
         inner += '<span class="step-badge">'+pathIndex.get(kk)+'</span>';
+      }
+      if(reviewPath.has(kk) && reviewPath.get(kk)>0){
+        inner += '<span class="step-badge">'+reviewPath.get(kk)+'</span>';
       }
       el.className = cls.join(" ");
       el.innerHTML = inner;
@@ -2200,6 +2234,9 @@
       var ri = reviewIndex===null ? snapshots.length-1 : reviewIndex;
       html += '<p class="replay-label">棋譜確認：' + (ri===0 ? "対局開始" : ri + "手目") +
         ' / 全' + (snapshots.length-1) + '手</p>';
+      if(snapshots[ri] && snapshots[ri].text && ri>0){
+        html += '<p class="replay-desc">' + escapeHtml(snapshots[ri].text) + '</p>';
+      }
       html += '<div class="replay-row">' +
         '<button type="button" class="btn ghost" data-act="review-first"' + (ri<=0?" disabled":"") + '>⏮ 最初</button>' +
         '<button type="button" class="btn ghost" data-act="review-prev"' + (ri<=0?" disabled":"") + '>◀ 前へ</button>' +
@@ -2294,7 +2331,11 @@
       '<span><span class="sw brass"></span>中心E5（通過・停止・破壊不可）</span>',
       '<span><span class="sw brass-arm"></span>D5・F5・E4・E6（通過のみ可）</span>'
     ];
-    if(phase==="move" && !inputLocked()){
+    if(phase==="over"){
+      items.push('<span><span class="sw move"></span>移動経路（数字＝何歩目）</span>');
+      items.push('<span><span class="sw sel"></span>✕＝この手で破壊</span>');
+      items.push('<span><span class="sw fall"></span>↓＝この手で落下</span>');
+    } else if(phase==="move" && !inputLocked()){
       items.push('<span><span class="sw move"></span>移動先（方向ボタンで移動、破線の丸＝飛び越し）</span>');
     } else if(phase==="destroy"){
       items.push('<span><span class="sw cursor"></span>選択の先端（カーソル）</span>');
